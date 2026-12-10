@@ -12,6 +12,8 @@
 //   5) sensitivity=internal + rail=finops → rejected (explicit rail is not an opt-out)
 //   6) DeepInfra／Lightning adapters, finops chain, tool-call passthrough —
 //      mock fetch only (scripts/checks/*), no network, no real keys
+//   7) 0.5.0 extras from pvl-os: GLM firewall (excludeModels), task-aware lists,
+//      translate/technical tasks, Vertex ADC configured check
 
 process.env.ENTERPRISE_ADAPTER = process.env.ENTERPRISE_ADAPTER || 'mock'
 
@@ -25,6 +27,7 @@ import { assertAsciiKey, finishFlags } from '../src/env.mjs'
 import { runAdapterChecks } from './checks/adapters.mjs'
 import { runChainToolChecks } from './checks/chain-tools.mjs'
 import { runResponsesChecks } from './checks/responses.mjs'
+import { runExtrasChecks } from './checks/extras.mjs'
 
 const results = []
 function ok(name, cond, detail = '') {
@@ -153,6 +156,10 @@ await runAdapterChecks(ok)
 resetCircuitBreakers()
 await runChainToolChecks(ok)
 await runResponsesChecks(ok)
+resetCircuitBreakers()
+
+// ── 0.5.0：自 pvl-os 回補的 extras ──
+await runExtrasChecks(ok)
 resetCircuitBreakers()
 
 const failed = results.filter((r) => !r.pass)

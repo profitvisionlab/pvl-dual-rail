@@ -47,11 +47,13 @@ export function isEnterpriseMock() {
 }
 
 export function isEnterpriseConfigured() {
-  // Must mirror resolveAccessToken(): only VERTEX_ACCESS_TOKEN (or mock) actually
-  // works. Accepting GOOGLE_APPLICATION_CREDENTIALS here used to report
-  // "configured" for an ADC setup that then failed at call time.
+  // Must mirror resolveAccessToken(). 0.5.0 (from pvl-os) adds ADC through the optional
+  // google-auth-library peer, so GOOGLE_APPLICATION_CREDENTIALS counts again.
   if (isEnterpriseMock()) return true
-  return Boolean(process.env.VERTEX_PROJECT_ID && process.env.VERTEX_ACCESS_TOKEN)
+  return Boolean(
+    process.env.VERTEX_PROJECT_ID &&
+      (process.env.VERTEX_ACCESS_TOKEN || process.env.GOOGLE_APPLICATION_CREDENTIALS),
+  )
 }
 
 /**
@@ -97,11 +99,32 @@ function toGeminiContents(system, messages) {
   return { systemInstruction: sys ? { parts: [{ text: sys }] } : undefined, contents }
 }
 
+// Cached ADC client (0.5.0, from pvl-os) — created lazily so environments that only use
+// VERTEX_ACCESS_TOKEN or mock never load google-auth-library or probe the metadata
+// server. On Cloud Run it resolves through the service account. google-auth-library is
+// an optional peer dependency: install it only where ADC is used.
+let adcClientPromise = null
+
 async function resolveAccessToken() {
   if (process.env.VERTEX_ACCESS_TOKEN) return process.env.VERTEX_ACCESS_TOKEN
-  // ADC via gcloud metadata is out of scope for this minimal adapter;
-  // callers should set VERTEX_ACCESS_TOKEN or use mock for verification.
-  throw new Error('Enterprise rail: set VERTEX_ACCESS_TOKEN (or ENTERPRISE_ADAPTER=mock)')
+  try {
+    if (!adcClientPromise) {
+      adcClientPromise = import('google-auth-library').then(({ GoogleAuth }) =>
+        new GoogleAuth({ scopes: 'https://www.googleapis.com/auth/cloud-platform' }).getClient(),
+      )
+    }
+    const client = await adcClientPromise
+    const { token } = await client.getAccessToken()
+    if (!token) throw new Error('empty token from ADC')
+    return token
+  } catch (e) {
+    adcClientPromise = null // don't cache a failed probe — allow retry next call
+    throw new Error(
+      `Enterprise rail: no VERTEX_ACCESS_TOKEN set and ADC unavailable (${e.message}). ` +
+        'Set VERTEX_ACCESS_TOKEN, run under a GCP identity with Vertex AI access ' +
+        '(e.g. Cloud Run service account, with google-auth-library installed), or use ENTERPRISE_ADAPTER=mock for offline testing.',
+    )
+  }
 }
 
 /**

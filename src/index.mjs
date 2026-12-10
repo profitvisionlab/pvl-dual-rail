@@ -28,6 +28,7 @@ import {
   listTogetherModels,
   togetherTierName,
   isTogetherConfigured,
+  GLM_TOGETHER_MODEL_ID,
 } from './adapters/together.mjs'
 import {
   callDeepInfra,
@@ -52,6 +53,8 @@ import {
   listFinopsModels,
   finopsTierName,
   isFinopsConfigured,
+  GLM_MODEL_ID,
+  FABLE5_MODEL_ID,
 } from './adapters/openrouter.mjs'
 import {
   assertNoToolsForEnterprise,
@@ -75,7 +78,14 @@ export {
   isFinopsConfigured,
   isEnterpriseConfigured,
   isEnterpriseMock,
+  GLM_MODEL_ID,
+  GLM_TOGETHER_MODEL_ID,
+  FABLE5_MODEL_ID,
 }
+
+// Every GLM id across FinOps providers (0.5.0, from pvl-os). Callers whose content must
+// never reach GLM (PVL editorial/RAG) pass this as chatComplete({ excludeModels }).
+export const GLM_MODEL_IDS = Object.freeze([GLM_MODEL_ID, GLM_TOGETHER_MODEL_ID])
 
 /**
  * FinOps 供應商登錄表。chain 裡的名稱必須是這裡的 key。
@@ -159,8 +169,14 @@ export function buildCachedSystem(staticPrefix, dynamicTail = '', { enableCache 
   return blocks
 }
 
-export function listTierModels(tier, rail = 'finops') {
-  return rail === 'enterprise' ? listEnterpriseModels(tier) : listFinopsModels(tier)
+/**
+ * Models a tier would try. finops: the first configured provider in the chain
+ * (0.5.0: task-aware, from pvl-os); OpenRouter's list when none is configured.
+ */
+export function listTierModels(tier, rail = 'finops', task) {
+  if (rail === 'enterprise') return listEnterpriseModels(tier)
+  const first = resolveFinopsChain().map((n) => FINOPS_PROVIDERS[n]).find((p) => p.configured())
+  return first ? first.listModels(tier, task) : listFinopsModels(tier, task)
 }
 
 /**
@@ -171,6 +187,8 @@ export function listTierModels(tier, rail = 'finops') {
  * @param {'realtime'|'batch'} [opts.mode='realtime'] - OpenRouter provider sort only
  * @param {object[]} [opts.tools] - OpenAI function 格式，原樣送給 finops adapter；enterprise 軌丟 DUAL_RAIL_TOOLS_UNSUPPORTED
  * @param {string|object} [opts.toolChoice] - 對應 tool_choice（'auto'／'none'／'required'／{type:'function',function:{name}}）
+ * @param {string[]} [opts.excludeModels] - finops 軌：從每家供應商解析出的模型清單剔除這些 id，
+ *   不論 tier／task 怎麼排（0.5.0，自 pvl-os 回補；PVL 呼叫端傳 GLM_MODEL_IDS 當 GLM 防火牆）
  */
 export async function chatComplete({
   system,
@@ -187,6 +205,7 @@ export async function chatComplete({
   internalContext = false,
   tools,
   toolChoice,
+  excludeModels = [],
 } = {}) {
   // 政策閘門永遠第一個跑：tools 等功能參數不得影響 rail 判定
   const decision = resolveRail({ rail: railOpt, sensitivity, internalContext })
@@ -223,9 +242,10 @@ export async function chatComplete({
     }
 
     const callArgs = { system, messages, maxTokens, json, mode, tools, toolChoice }
+    const exclude = Array.isArray(excludeModels) ? excludeModels : []
     const runOn = (p) =>
       runTier({
-        listModels: p.listModels,
+        listModels: (tier) => p.listModels(tier, task).filter((m) => !exclude.includes(m)),
         callTier: ({ models, ...rest }) =>
           p.call({
             models,
