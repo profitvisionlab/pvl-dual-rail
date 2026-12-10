@@ -13,10 +13,12 @@ export const TASK_TIER = {
   generate: 2,
   compare: 2,
   draft: 2,
-  code: 3,
+  translate: 2, // routine translation (0.5.0, from pvl-os) — PVL callers exclude GLM via excludeModels
+  code: 3, // prefers Fable 5 when it is in the tier-3 list (listFinopsModels)
   analysis: 3,
   strategy: 3,
   reason: 3,
+  technical: 3, // technical content (0.5.0, from pvl-os) — configured tier-3 order
 }
 
 export const HEAVY_CONTEXT_TOKENS = envInt('OPENROUTER_HEAVY_CONTEXT_TOKENS', 6000)

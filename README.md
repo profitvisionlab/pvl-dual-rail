@@ -142,6 +142,12 @@ if (r.toolCalls.length) {
 中文一句話就不到 40 字元，實測會從指定的 tier1 一路升到 tier3，多付兩次呼叫。
 工具迴圈的呼叫請帶 `escalate: false`，或把該 env 調低。這是 0.3.0 之前就有的行為，本版未改預設以免影響既有呼叫端。
 
+## GLM 防火牆、task-aware 清單、Vertex ADC（0.5.0，自 pvl-os 回補）
+
+- `chatComplete({ excludeModels: GLM_MODEL_IDS })`：PVL 編輯／RAG 內容絕不落到 GLM，不論 tier／task 怎麼排、哪家供應商服務。
+- `task: 'code'` 在 tier 3 會把 Fable 5（`OPENROUTER_FABLE5_MODEL`）排到最前；新增 `translate`（tier 2）、`technical`（tier 3）。
+- enterprise 軌沒有 `VERTEX_ACCESS_TOKEN` 時改用 ADC（需另外安裝 `google-auth-library`），Cloud Run 走服務帳號。
+
 ## Hard rule (verifiable)
 
 `internalContext: true` **never** calls FinOps — and neither does

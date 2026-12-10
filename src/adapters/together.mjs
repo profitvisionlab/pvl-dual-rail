@@ -81,6 +81,10 @@ export const FINOPS_TIERS = Object.fromEntries(
   }]),
 )
 
+// GLM on Together (zai-org/GLM-5.2) — same firewall as GLM_MODEL_ID in openrouter.mjs.
+// Callers exclude every GLM id with `excludeModels: GLM_MODEL_IDS` (index.mjs).
+export const GLM_TOGETHER_MODEL_ID = process.env.TOGETHER_GLM_MODEL || 'zai-org/GLM-5.2'
+
 export const listTogetherModels = adapter.listModels
 export const togetherTierName = adapter.tierName
 export const isTogetherConfigured = adapter.isConfigured

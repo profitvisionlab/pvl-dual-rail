@@ -21,6 +21,18 @@ const MAX_RETRIES = envInt('OPENROUTER_MAX_RETRIES', 3)
 const BACKOFF_BASE_MS = envInt('OPENROUTER_BACKOFF_BASE_MS', 100)
 const REQUEST_TIMEOUT_MS = envInt('OPENROUTER_TIMEOUT_MS', 45_000)
 
+// GLM-5.2 (Zhipu/Z.ai) — routine translation/long-form-draft specialist (2026-08-01
+// task-routing decision, from pvl-os). Chinese-origin: TWB2B/CHYP translation only.
+// Not in any default list here; callers that must never reach it (PVL editorial/RAG)
+// pass `excludeModels: GLM_MODEL_IDS` to chatComplete() so the firewall holds even
+// when an operator adds it via OPENROUTER_TIER*_MODELS.
+export const GLM_MODEL_ID = process.env.OPENROUTER_GLM_MODEL || 'z-ai/glm-5.2'
+
+// Fable 5 — high-compute/code-architecture specialist. When it is in the tier-3 list,
+// listFinopsModels(3, 'code') moves it to the front; other tier-3 tasks keep the
+// configured order (2026-08-01 decision, from pvl-os).
+export const FABLE5_MODEL_ID = process.env.OPENROUTER_FABLE5_MODEL || 'anthropic/claude-fable-5'
+
 export const FINOPS_TIERS = {
   1: {
     name: 'light',
@@ -54,8 +66,17 @@ export const FINOPS_TIERS = {
   },
 }
 
-export function listFinopsModels(tier) {
-  return FINOPS_TIERS[tier]?.models?.slice() || []
+/**
+ * @param {1|2|3} tier
+ * @param {string} [task] - tier 3 + task 'code' moves FABLE5_MODEL_ID to the front
+ *   when it is in the list (0.5.0, from pvl-os); otherwise the configured order.
+ */
+export function listFinopsModels(tier, task) {
+  const base = FINOPS_TIERS[tier]?.models?.slice() || []
+  if (tier === 3 && task === 'code' && base.includes(FABLE5_MODEL_ID)) {
+    return [FABLE5_MODEL_ID, ...base.filter((m) => m !== FABLE5_MODEL_ID)]
+  }
+  return base
 }
 
 export function finopsTierName(tier) {

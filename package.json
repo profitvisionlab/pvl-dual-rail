@@ -1,6 +1,6 @@
 {
   "name": "pvl-dual-rail",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Dual-rail LLM router: FinOps (configurable provider chain — Together primary, DeepInfra / Lightning AI / OpenRouter; tool-call passthrough) × Enterprise (Vertex Gemini). Same Tri-Tier brain; internal data never leaves on FinOps.",
   "type": "module",
   "license": "MIT",
@@ -8,7 +8,8 @@
   "exports": {
     ".": "./src/index.mjs",
     "./policy": "./src/policy.mjs",
-    "./router": "./src/router.mjs"
+    "./router": "./src/router.mjs",
+    "./adapters/*": "./src/adapters/*.mjs"
   },
   "scripts": {
     "smoke": "node scripts/smoke.mjs",
@@ -38,5 +39,13 @@
   "bugs": {
     "url": "https://github.com/profitvisionlab/pvl-dual-rail/issues"
   },
-  "homepage": "https://github.com/profitvisionlab/pvl-dual-rail#readme"
+  "homepage": "https://github.com/profitvisionlab/pvl-dual-rail#readme",
+  "peerDependencies": {
+    "google-auth-library": ">=9"
+  },
+  "peerDependenciesMeta": {
+    "google-auth-library": {
+      "optional": true
+    }
+  }
 }

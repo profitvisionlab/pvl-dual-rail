@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.5.0 — 2026-12-11
+
+**Upstream the pvl-os extras so pvl-os can use this repo instead of its own copy.**
+Ben (2026-12-11) chose this repo as the single source of truth for dual-rail; the
+`pvl-os/lib/dual-rail` fork carried three features this repo lacked.
+
+- **GLM firewall:** `chatComplete({ excludeModels })` strips the given ids from every
+  FinOps provider's resolved model list, whatever the tier/task ordering. New exports
+  `GLM_MODEL_ID` (OpenRouter, `OPENROUTER_GLM_MODEL`), `GLM_TOGETHER_MODEL_ID`
+  (`TOGETHER_GLM_MODEL`) and `GLM_MODEL_IDS`. GLM is not added to any default list.
+- **Task-aware lists:** `listFinopsModels(tier, task)` moves `FABLE5_MODEL_ID`
+  (`OPENROUTER_FABLE5_MODEL`) to the front for tier 3 + `task: 'code'` when it is in the
+  list. New tasks `translate` (tier 2) and `technical` (tier 3).
+  `listTierModels(tier, rail, task)` now reports the first configured provider in the
+  FinOps chain.
+- **Vertex ADC:** with no `VERTEX_ACCESS_TOKEN`, the enterprise adapter gets a token
+  through `google-auth-library` (optional peer dependency, loaded lazily), e.g. a Cloud
+  Run service account. `isEnterpriseConfigured()` accepts `GOOGLE_APPLICATION_CREDENTIALS`
+  again.
+- `exports` adds `./adapters/*`.
+- Defaults unchanged: chain `together,openrouter`; OpenRouter default lists as before.
+- Smoke: 128/128 (11 new checks in `scripts/checks/extras.mjs`).
+
 ## 0.4.0 — 2026-09-17
 
 **OpenAI Responses API — lets OpenAI reasoning models use tools.**
