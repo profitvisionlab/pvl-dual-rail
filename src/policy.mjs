@@ -1,7 +1,7 @@
 // Dual-rail policy: which path may see which data.
 //
 // Rails:
-//   finops     — cost-optimized external (OpenRouter Tri-Tier). Public / published only.
+//   finops     — cost-optimized external (approved providers). Public / published only.
 //   enterprise — boundary-bound generation (Vertex / Gemini Enterprise). Internal OK.
 //
 // Hard rule (enforced in code, not just docs):
@@ -16,15 +16,22 @@ export const RAILS = Object.freeze(['finops', 'enterprise'])
 /**
  * @param {object} opts
  * @param {'finops'|'enterprise'} [opts.rail] - explicit rail
- * @param {'public'|'published'|'internal'} [opts.sensitivity='public']
+ * @param {'public'|'published'|'internal'} [opts.sensitivity]
  * @param {boolean} [opts.internalContext=false] - true when payload includes internal/private chunks
  * @returns {{ rail: 'finops'|'enterprise', reason: string, forced: boolean }}
  */
 export function resolveRail({
   rail,
-  sensitivity = 'public',
+  sensitivity,
   internalContext = false,
 } = {}) {
+  if ((rail !== undefined && !RAILS.includes(rail)) || typeof internalContext !== 'boolean') {
+    throw Object.assign(new Error('Invalid rail or internalContext'), { code: 'DUAL_RAIL_BAD_POLICY' })
+  }
+  if (!['public', 'published', 'internal'].includes(sensitivity) &&
+      !(sensitivity === undefined && (internalContext || rail === 'enterprise'))) {
+    throw Object.assign(new Error('Explicit sensitivity required'), { code: 'DUAL_RAIL_BAD_SENSITIVITY' })
+  }
   // Absolute gate: internal data never leaves on the FinOps rail —
   // whether flagged via internalContext (payload contains internal chunks)
   // or declared via sensitivity ('internal'). Checked BEFORE the explicit-rail
@@ -51,7 +58,7 @@ export function resolveRail({
   }
 
   // published / public → FinOps by default (cost path). Callers may still pass rail=enterprise.
-  return { rail: 'finops', reason: `sensitivity-${sensitivity || 'public'}`, forced: false }
+  return { rail: 'finops', reason: `sensitivity-${sensitivity}`, forced: false }
 }
 
 /**

@@ -35,7 +35,7 @@
   `src/adapters/openai-compat.mjs`; add a provider by declaring it there and
   registering it in `FINOPS_PROVIDERS` (`src/index.mjs`). Never ship built-in
   model lists — `*_TIER{1,2,3}_MODELS` come from env.
-- The default chain (`together,openrouter`) is an operations decision; changing
+- The default chain (`together`) is an operations decision; changing
   the default needs a written reason, not just a new adapter.
 - Adapter / chain / tool-call checks use mock `fetch` (`scripts/checks/`).
   Tests must never hit a live API or need a real key.

@@ -4,22 +4,9 @@
 //
 //   npm test
 //
-// Claims:
-//   1) internalContext + rail=finops → rejected (DUAL_RAIL_INTERNAL_ON_FINOPS)
-//   2) internalContext alone → enterprise mock succeeds
-//   3) sensitivity=published → finops selected by policy
-//   4) explicit rail=enterprise → enterprise mock
-//   5) sensitivity=internal + rail=finops → rejected (explicit rail is not an opt-out)
-//   6) DeepInfra／Lightning adapters, finops chain, tool-call passthrough —
-//      mock fetch only (scripts/checks/*), no network, no real keys
-//   7) 0.5.0 extras from pvl-os: GLM firewall (excludeModels), task-aware lists,
-//      translate/technical tasks, Vertex ADC configured check
-
-process.env.ENTERPRISE_ADAPTER = process.env.ENTERPRISE_ADAPTER || 'mock'
-
-import { fileURLToPath } from 'node:url'
-try { process.loadEnvFile(fileURLToPath(new URL('../.env', import.meta.url))) }
-catch { /* optional */ }
+process.env.ENTERPRISE_ADAPTER = 'mock'
+delete process.env.K_SERVICE
+delete process.env.CLOUD_RUN_JOB
 
 import { resolveRail, finopsAllowed } from '../src/policy.mjs'
 import { chatComplete, resetCircuitBreakers } from '../src/index.mjs'
@@ -99,43 +86,6 @@ try {
   ok('explicit enterprise rail', r.rail === 'enterprise' && r.railReason === 'explicit', r.tierName)
 } catch (e) {
   ok('explicit enterprise rail', false, e.message)
-}
-
-// FinOps 主力（Together）。模型清單未設定時視為未接，不算失敗——本套件不內建清單。
-if (process.env.TOGETHER_API_KEY && process.env.TOGETHER_TIER1_MODELS) {
-  try {
-    const r = await chatComplete({
-      system: 'Reply with exactly: pong',
-      messages: [{ role: 'user', content: 'ping' }],
-      sensitivity: 'public',
-      maxTokens: 32,
-      tier: 1,
-      escalate: true,
-    })
-    ok('finops live via Together (optional)', r.rail === 'finops' && r.text.length > 0, `${r.provider} · ${r.model}`)
-  } catch (e) {
-    ok('finops live via Together (optional)', false, e.message)
-  }
-} else {
-  ok('finops live via Together skipped (no TOGETHER_API_KEY/TIER1_MODELS)', true, 'policy-only run')
-}
-
-if (process.env.OPENROUTER_API_KEY) {
-  try {
-    const r = await chatComplete({
-      system: 'Reply with exactly: pong',
-      messages: [{ role: 'user', content: 'ping' }],
-      sensitivity: 'public',
-      maxTokens: 32,
-      tier: 1,
-      escalate: true,
-    })
-    ok('finops live (optional)', r.rail === 'finops' && r.text.length > 0, `${r.model}`)
-  } catch (e) {
-    ok('finops live (optional)', false, e.message)
-  }
-} else {
-  ok('finops live skipped (no OPENROUTER_API_KEY)', true, 'policy-only run')
 }
 
 // ── C1／C2（2026-09-06）：結果旗標與 key 預檢，不需網路 ──

@@ -1,33 +1,9 @@
-// Together.AI adapter — FinOps 軌的「主要」供應商。
-//
-// 為什麼直連 Together 而不是繼續走 OpenRouter：
-//
-//   1. 司法管轄可控。聚合層會把請求再轉給它自己挑選的下游供應商，
-//      呼叫端無法確定資料實際落在哪個機房、受哪一國法域管轄。
-//      直連單一供應商只有一個對手方，資料路徑是已知的。
-//
-//   2. 少一層轉手。dual-rail 的硬規則是 internalContext 絕不進 FinOps；
-//      減少中間人讓這條界線更容易論證。
-//
-//   3. 多模態同源。生圖（FLUX.2）與生影片本來就打 api.together.xyz，
-//      文字也走 Together 之後，同一把金鑰、同一套額度與費率口徑，
-//      不必為每個模態各養一份呼叫程式碼。
-//
-// 備援順序由 DUAL_RAIL_FINOPS_CHAIN 決定（預設 together,openrouter）：
-// Together 掛掉、逾時、或斷路器跳開時才輪到下一家。見 ../index.mjs 的 failover 邏輯。
-//
-// API 形狀與 OpenAI 相容（/v1/chat/completions），實作在 openai-compat.mjs，
-// 與 DeepInfra／Lightning 共用同一個迴圈；本檔只宣告設定並保留選型方法論。
-
 import { createOpenAICompatAdapter, TIER_NAMES } from './openai-compat.mjs'
 
 const adapter = createOpenAICompatAdapter({
   id: 'together',
   label: 'Together',
   envPrefix: 'TOGETHER',
-  // TOGETHER_BASE_URL 可給 base（…/v1）或完整 …/v1/chat/completions，兩種都接受
-  defaultBaseUrl: 'https://api.together.xyz/v1',
-  docHint: 'adapters/together.mjs 檔頭',
 })
 
 /**
@@ -77,13 +53,11 @@ const adapter = createOpenAICompatAdapter({
 export const FINOPS_TIERS = Object.fromEntries(
   [1, 2, 3].map((t) => [t, {
     name: TIER_NAMES[t],
-    get models() { return (process.env[`TOGETHER_TIER${t}_MODELS`] || '').split(',').map((s) => s.trim()).filter(Boolean) },
+    get models() { return adapter.listModels(t) },
   }]),
 )
 
-// GLM on Together (zai-org/GLM-5.2) — same firewall as GLM_MODEL_ID in openrouter.mjs.
-// Callers exclude every GLM id with `excludeModels: GLM_MODEL_IDS` (index.mjs).
-export const GLM_TOGETHER_MODEL_ID = process.env.TOGETHER_GLM_MODEL || 'zai-org/GLM-5.2'
+export const GLM_TOGETHER_MODEL_ID = 'zai-org/GLM-5.2'
 
 export const listTogetherModels = adapter.listModels
 export const togetherTierName = adapter.tierName

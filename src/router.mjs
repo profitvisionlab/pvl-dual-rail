@@ -13,21 +13,21 @@ export const TASK_TIER = {
   generate: 2,
   compare: 2,
   draft: 2,
-  translate: 2, // routine translation (0.5.0, from pvl-os) — PVL callers exclude GLM via excludeModels
-  code: 3, // prefers Fable 5 when it is in the tier-3 list (listFinopsModels)
+  translate: 2,
+  code: 3,
   analysis: 3,
   strategy: 3,
   reason: 3,
   technical: 3, // technical content (0.5.0, from pvl-os) — configured tier-3 order
 }
 
-export const HEAVY_CONTEXT_TOKENS = envInt('OPENROUTER_HEAVY_CONTEXT_TOKENS', 6000)
-export const MID_CONTEXT_TOKENS = envInt('OPENROUTER_MID_CONTEXT_TOKENS', 2500)
-export const MIN_VALID_REPLY_CHARS = envInt('OPENROUTER_MIN_REPLY_CHARS', 40)
+export const HEAVY_CONTEXT_TOKENS = envInt('DUAL_RAIL_HEAVY_CONTEXT_TOKENS', 6000)
+export const MID_CONTEXT_TOKENS = envInt('DUAL_RAIL_MID_CONTEXT_TOKENS', 2500)
+export const MIN_VALID_REPLY_CHARS = envInt('DUAL_RAIL_MIN_REPLY_CHARS', 40)
 
-const CB_FAILURE_THRESHOLD = envInt('OPENROUTER_CB_FAILURES', 5)
-const CB_WINDOW_MS = envInt('OPENROUTER_CB_WINDOW_MS', 60_000)
-const CB_COOLDOWN_MS = envInt('OPENROUTER_CB_COOLDOWN_MS', 300_000)
+const CB_FAILURE_THRESHOLD = envInt('DUAL_RAIL_CB_FAILURES', 5)
+const CB_WINDOW_MS = envInt('DUAL_RAIL_CB_WINDOW_MS', 60_000)
+const CB_COOLDOWN_MS = envInt('DUAL_RAIL_CB_COOLDOWN_MS', 300_000)
 
 const breakers = new Map()
 
@@ -150,6 +150,7 @@ export async function runTier({
         text: result.text,
         provider: `${providerLabel}-tier${tier}`,
         model: result.model,
+        requestedModel: result.requestedModel,
         tier,
         tierName: tierNameOf?.(tier) || `tier-${tier}`,
         usage: result.usage || null,
@@ -173,6 +174,7 @@ export async function runTier({
         attempts,
       }
     } catch (e) {
+      if (e?.fatal) throw e
       breakerRecordFailure(key)
       attempts.push({ tier, error: e.message, status: e.status })
       if (tier >= maxTier) {

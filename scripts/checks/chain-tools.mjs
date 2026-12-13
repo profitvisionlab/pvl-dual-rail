@@ -6,7 +6,6 @@ import { finishFlags } from '../../src/env.mjs'
 import { callTogether } from '../../src/adapters/together.mjs'
 import { callDeepInfra } from '../../src/adapters/deepinfra.mjs'
 import { callLightning } from '../../src/adapters/lightning.mjs'
-import { callOpenRouter } from '../../src/adapters/openrouter.mjs'
 
 const MSG = [{ role: 'user', content: 'ping' }]
 const host = (url) => new URL(url).hostname
@@ -29,18 +28,18 @@ const TOOL_ROUND_2 = [
 ]
 
 async function chainChecks(ok) {
-  ok('chain: 未設定 → 預設 together,openrouter', (await withEnv({}, () => resolveFinopsChain())).join(',') === 'together,openrouter')
+  ok('chain: 未設定 → 預設 together', (await withEnv({}, () => resolveFinopsChain())).join(',') === 'together')
   ok('chain: 大小寫／空白／重複正規化', resolveFinopsChain(' DeepInfra, lightning ,deepinfra').join(',') === 'deepinfra,lightning')
   ok('chain: 不認得的名字 → DUAL_RAIL_BAD_CHAIN', code(() => resolveFinopsChain('together,nim')) === 'DUAL_RAIL_BAD_CHAIN')
   ok('chain: 只有逗號 → DUAL_RAIL_BAD_CHAIN', code(() => resolveFinopsChain(',')) === 'DUAL_RAIL_BAD_CHAIN')
 
   const cfg = {
-    DUAL_RAIL_FINOPS_CHAIN: 'together,deepinfra,lightning,openrouter',
-    DEEPINFRA_API_KEY: 'di', DEEPINFRA_TIER1_MODELS: 'deepseek-ai/DeepSeek-V4-Flash',
-    LIGHTNING_API_KEY: 'lt', LIGHTNING_TIER1_MODELS: 'lightning-ai/deepseek-v4-pro',
+    DUAL_RAIL_FINOPS_CHAIN: 'together,deepinfra,lightning',
+    DEEPINFRA_API_KEY: 'di', DEEPINFRA_TIER1_MODELS: 'openai/gpt-oss-20b',
+    LIGHTNING_API_KEY: 'lt', LIGHTNING_TIER1_MODELS: 'openai/gpt-oss-20b',
   }
 
-  // 未設金鑰的 together／openrouter 跳過並記在 attempts，deepinfra 接手，不算降級
+  // 未設金鑰的 together 跳過並記在 attempts，deepinfra 接手，不算降級
   resetCircuitBreakers()
   {
     const { calls, result, error } = await withEnv(cfg, () =>
@@ -52,7 +51,7 @@ async function chainChecks(ok) {
       error?.message || result?.provider)
     ok('chain: attempts 記錄 skipped 供應商與 envVar',
       result?.attempts?.[0]?.provider === 'together' && result.attempts[0].skipped === 'not-configured' &&
-        result.attempts[0].envVar === 'TOGETHER_API_KEY' && result.finopsChain?.length === 4,
+        result.attempts[0].envVar === 'TOGETHER_API_KEY' && result.finopsChain?.length === 3,
       JSON.stringify(result?.attempts))
   }
 
@@ -75,14 +74,14 @@ async function chainChecks(ok) {
   {
     const { calls, result } = await withEnv({ ...cfg, DUAL_RAIL_FINOPS_CHAIN: 'lightning,deepinfra' }, () =>
       withFetch(() => ({ body: completion({ content: LONG }) }), () =>
-        chatComplete({ messages: MSG, tier: 1, escalate: false })))
+        chatComplete({ messages: MSG, sensitivity: 'public', tier: 1, escalate: false })))
     ok('chain: 順序由 env 決定', result?.provider === 'lightning-tier1' && host(calls[0].url) === 'lightning.ai')
   }
 
   // 全部未設定 → 明確錯誤，attempts 列出每家
   {
     const { calls, error } = await withEnv({ DUAL_RAIL_FINOPS_CHAIN: 'deepinfra,lightning' }, () =>
-      withFetch(() => ({ body: completion() }), () => chatComplete({ messages: MSG, tier: 1 })))
+      withFetch(() => ({ body: completion() }), () => chatComplete({ messages: MSG, sensitivity: 'public', tier: 1 })))
     ok('chain: 全部未設定 → DUAL_RAIL_FINOPS_UNCONFIGURED、零請求',
       error?.code === 'DUAL_RAIL_FINOPS_UNCONFIGURED' && error.attempts?.length === 2 && calls.length === 0, error?.message)
   }
@@ -91,7 +90,7 @@ async function chainChecks(ok) {
   resetCircuitBreakers()
   {
     const { error } = await withEnv(cfg, () =>
-      withFetch(() => ({ status: 500, body: 'boom' }), () => chatComplete({ messages: MSG, tier: 1, escalate: false })))
+      withFetch(() => ({ status: 500, body: 'boom' }), () => chatComplete({ messages: MSG, sensitivity: 'public', tier: 1, escalate: false })))
     ok('chain: 全部失敗 → DUAL_RAIL_FINOPS_EXHAUSTED',
       error?.code === 'DUAL_RAIL_FINOPS_EXHAUSTED' && error.attempts?.filter((a) => a.error).length === 2, error?.message)
   }
@@ -129,12 +128,11 @@ async function toolChecks(ok) {
     ['together', callTogether, 'TOGETHER_API_KEY'],
     ['deepinfra', callDeepInfra, 'DEEPINFRA_API_KEY'],
     ['lightning', callLightning, 'LIGHTNING_API_KEY'],
-    ['openrouter', callOpenRouter, 'OPENROUTER_API_KEY'],
   ]
   for (const [name, call, keyEnv] of adapters) {
     const { calls, result, error } = await withEnv({ [keyEnv]: 'k' }, () =>
       withFetch(() => ({ body: TOOL_CALL_REPLY }), () =>
-        call({ models: ['m'], messages: TOOL_ROUND_2, maxTokens: 64, tools: TOOLS, toolChoice: 'auto' })))
+        call({ models: ['openai/gpt-oss-20b'], messages: TOOL_ROUND_2, maxTokens: 64, tools: TOOLS, toolChoice: 'auto' })))
     const sent = calls[0]?.body || {}
     ok(`tools/${name}: tools、tool_choice、role:tool 原樣送出`,
       JSON.stringify(sent.tools) === JSON.stringify(TOOLS) && sent.tool_choice === 'auto' &&
@@ -152,14 +150,14 @@ async function toolChecks(ok) {
   {
     const reply = completion({ content: '', finish: 'tool_calls', toolCalls: [{ id: 'c2', function: { name: 'f', arguments: { a: 1 } } }] })
     const { result, error } = await withEnv({ DEEPINFRA_API_KEY: 'k' }, () =>
-      withFetch(() => ({ body: reply }), () => callDeepInfra({ models: ['m'], messages: MSG, maxTokens: 8, tools: TOOLS })))
+      withFetch(() => ({ body: reply }), () => callDeepInfra({ models: ['openai/gpt-oss-20b'], messages: MSG, maxTokens: 8, tools: TOOLS })))
     ok('tools: 物件 arguments → JSON 字串', !error && result.toolCalls[0].arguments === '{"a":1}', error?.message)
   }
 
   // toolChoice 沒有 tools 時不送（避免 400）
   {
     const { calls } = await withEnv({ LIGHTNING_API_KEY: 'k' }, () =>
-      withFetch(() => ({ body: completion() }), () => callLightning({ models: ['m'], messages: MSG, maxTokens: 8, toolChoice: 'auto' })))
+      withFetch(() => ({ body: completion() }), () => callLightning({ models: ['openai/gpt-oss-20b'], messages: MSG, maxTokens: 8, toolChoice: 'auto' })))
     ok('tools: 沒有 tools 時不送 tool_choice', calls[0] && !('tool_choice' in calls[0].body) && !('tools' in calls[0].body))
   }
 
@@ -168,9 +166,9 @@ async function toolChecks(ok) {
   {
     const { calls, result, error } = await withEnv({
       DUAL_RAIL_FINOPS_CHAIN: 'deepinfra', DEEPINFRA_API_KEY: 'k',
-      DEEPINFRA_TIER1_MODELS: 't1', DEEPINFRA_TIER2_MODELS: 't2', DEEPINFRA_TIER3_MODELS: 't3',
+      DEEPINFRA_TIER1_MODELS: 'openai/gpt-oss-20b', DEEPINFRA_TIER2_MODELS: 'openai/gpt-oss-20b', DEEPINFRA_TIER3_MODELS: 'openai/gpt-oss-20b',
     }, () => withFetch(() => ({ body: TOOL_CALL_REPLY }), () =>
-      chatComplete({ messages: MSG, tier: 1, escalate: true, tools: TOOLS, toolChoice: { type: 'function', function: { name: 'get_weather' } } })))
+      chatComplete({ messages: MSG, sensitivity: 'public', tier: 1, escalate: true, tools: TOOLS, toolChoice: { type: 'function', function: { name: 'get_weather' } } })))
     ok('tools/chatComplete: tool_calls 回覆停在 tier1、不升階',
       !error && result.tier === 1 && calls.length === 1 && result.toolCalls?.[0]?.name === 'get_weather' &&
         result.truncated === false && result.message?.tool_calls?.length === 1 && calls[0].body.tool_choice?.function?.name === 'get_weather',

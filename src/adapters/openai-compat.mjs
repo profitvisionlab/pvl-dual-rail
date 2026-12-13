@@ -1,18 +1,4 @@
-// OpenAI 相容 chat completions 的共用核心（0.3.0，2026-09-17）。
-//
-// Together／DeepInfra／Lightning 三家都是 /chat/completions 形狀，差別只在
-// 端點、金鑰名稱、env 前綴。以前每接一家就複製一份 together.mjs，三份迴圈
-// 各自漂移（重試、截斷辨識、推理耗盡）遲早會不一致——C1 的旗標就是在
-// 「每家各自解讀 finish_reason」這個坑裡踩了四次才統一的。
-// 所以迴圈只寫一次，各 adapter 只宣告自己的設定。
-//
-// OpenRouter 不走這裡：它有 models[]＋route:fallback＋provider 偏好，形狀不同；
-// 但它共用本檔的訊息／工具／usage 輔助函式，確保四家回傳形狀一致。
-//
-// 設定一律「呼叫當下」讀 env，不在載入時快照：
-//   · 測試可以逐案切換金鑰與模型清單，不必重新 import
-//   · 長駐程序改 env 後不用重啟就生效（金鑰輪替時有用）
-
+import { approvedModels, providerBase, verifiedModel } from '../models.mjs'
 import { envInt, envList, assertAsciiKey, finishFlags } from '../env.mjs'
 import { buildResponsesBody, parseResponsesResult, responsesUrl } from './responses.mjs'
 
@@ -62,7 +48,7 @@ export function normalizeToolCalls(message) {
 }
 
 /**
- * 推理內容的欄位名各家不同：OpenRouter／Together 用 `reasoning`，
+ * 推理內容的欄位名各家不同：Together 用 `reasoning`，
  * DeepInfra（Qwen3.5、Kimi-K3 等）用 `reasoning_content`。
  * 只認一種時，DeepInfra 的推理耗盡會被誤報成「空內容」——2026-09-17 跑分時踩到。
  */
@@ -118,21 +104,19 @@ function httpError({ label, status, model, body, tools }) {
  * @param {string} spec.id           - chain 內的名稱（together／deepinfra／lightning）
  * @param {string} spec.label        - 錯誤訊息用的顯示名
  * @param {string} spec.envPrefix    - env 前綴（TOGETHER → TOGETHER_API_KEY、TOGETHER_TIER1_MODELS…）
- * @param {string} spec.defaultBaseUrl
- * @param {string} [spec.docHint]    - 模型清單未設定時，錯誤訊息指向哪份說明
  * @param {(model: string) => string} [spec.maxTokensField]
  *   - 上限欄位名。預設 max_tokens；OpenAI 推理世代（gpt-5／gpt-6／o 系列）只收 max_completion_tokens
  * @param {(model: string, ctx: { tools?: object[] }) => boolean} [spec.useResponses]
  *   - 這次呼叫改走 /responses（0.4.0）。預設一律走 /chat/completions。
  *     格式轉換在 responses.mjs，呼叫端的輸入輸出形狀不變。
  */
-export function createOpenAICompatAdapter({ id, label, envPrefix, defaultBaseUrl, docHint, maxTokensField = () => 'max_tokens', useResponses = () => false }) {
+export function createOpenAICompatAdapter({ id, label, envPrefix, maxTokensField = () => 'max_tokens', useResponses = () => false }) {
   const keyEnv = `${envPrefix}_API_KEY`
   const tierEnv = (tier) => `${envPrefix}_TIER${tier}_MODELS`
 
-  const config = () => ({
-    url: chatCompletionsUrl(process.env[`${envPrefix}_BASE_URL`] || defaultBaseUrl),
-    respUrl: responsesUrl(process.env[`${envPrefix}_BASE_URL`] || defaultBaseUrl),
+  const config = (base) => ({
+    url: chatCompletionsUrl(base),
+    respUrl: responsesUrl(base),
     maxAttempts: Math.max(1, envInt(`${envPrefix}_MAX_ATTEMPTS`, 3)),
     backoffBaseMs: envInt(`${envPrefix}_BACKOFF_BASE_MS`, 100),
     timeoutMs: envInt(`${envPrefix}_TIMEOUT_MS`, 45_000),
@@ -140,16 +124,8 @@ export function createOpenAICompatAdapter({ id, label, envPrefix, defaultBaseUrl
 
   function listModels(tier) {
     const models = envList(tierEnv(tier), '')
-    // 空清單會讓 runTier 拿到零個模型後靜默跳過整層，看起來像「這層沒失敗」。
-    // 寧可在這裡明確炸掉，訊息直接指出要設哪個環境變數。
-    if (!models.length) {
-      throw new Error(
-        `${tierEnv(tier)} 未設定。本套件不內建模型清單 —— ` +
-          `供應商目錄變動快，寫死的預設過期時會變成「看似能跑但實際 400」。` +
-          `請依 ${docHint || 'adapters/together.mjs 檔頭'}的挑選方法論自行實測後填入（逗號分隔）。`,
-      )
-    }
-    return models
+    if (!models.length) throw new Error(`${tierEnv(tier)} missing. Select approved models from src/models.mjs`)
+    return approvedModels(id, models)
   }
 
   const tierName = (tier) => TIER_NAMES[tier] || `tier${tier}`
@@ -161,7 +137,7 @@ export function createOpenAICompatAdapter({ id, label, envPrefix, defaultBaseUrl
    */
   async function call({ models, system, messages, maxTokens, json, tools, toolChoice }) {
     const key = assertAsciiKey(keyEnv, process.env[keyEnv])
-    const { url, respUrl, maxAttempts, backoffBaseMs, timeoutMs } = config()
+    const { url, respUrl, maxAttempts, backoffBaseMs, timeoutMs } = config(providerBase(id, process.env[`${envPrefix}_BASE_URL`]))
     const sys = flattenSystem(system)
 
     const payload = (model) => ({
@@ -174,7 +150,7 @@ export function createOpenAICompatAdapter({ id, label, envPrefix, defaultBaseUrl
 
     let lastErr = null
 
-    for (const model of models) {
+    for (const model of approvedModels(id, models)) {
       const viaResponses = Boolean(useResponses(model, { tools }))
       const body = JSON.stringify(
         viaResponses ? buildResponsesBody({ model, system: sys, messages, maxTokens, json, tools, toolChoice }) : payload(model),
@@ -185,6 +161,7 @@ export function createOpenAICompatAdapter({ id, label, envPrefix, defaultBaseUrl
         try {
           const res = await fetch(viaResponses ? respUrl : url, {
             method: 'POST',
+            redirect: 'error',
             headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
             body,
             signal: ctl.signal,
@@ -234,13 +211,15 @@ export function createOpenAICompatAdapter({ id, label, envPrefix, defaultBaseUrl
             }
           }
           const { text, toolCalls, message, usage } = parsed
+          const reportedModel = verifiedModel(id, model, parsed.model)
 
           if (text.length || toolCalls.length) {
             // 有內容但撞 length＝被截斷：不丟錯，回傳並打 truncated 旗標，由 router／呼叫端決定。
             // 只有 tool_calls、沒有文字也算有效回覆（finish_reason=tool_calls 不算截斷）。
             return {
               text,
-              model: parsed.model || model,
+              model: reportedModel,
+              requestedModel: model,
               provider: id,
               api: viaResponses ? 'responses' : 'chat',
               usage,

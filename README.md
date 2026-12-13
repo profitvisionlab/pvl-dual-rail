@@ -4,32 +4,21 @@ Same Tri-Tier scheduling brain, **two rails**, with a hard policy gate in code (
 
 | Rail | Adapter | Allowed data |
 |------|---------|--------------|
-| **finops** | Configurable chain — default [Together AI](https://together.ai) → [OpenRouter](https://openrouter.ai); also [DeepInfra](https://deepinfra.com), [Lightning AI](https://lightning.ai) | `public` / `published` only |
+| **finops** | Configurable chain — default [Together AI](https://together.ai) plus optional [DeepInfra](https://deepinfra.com), [Lightning AI](https://lightning.ai) | `public` / `published` only |
 | **enterprise** | Vertex AI Gemini (`ENTERPRISE_ADAPTER=mock` for offline proof) | `internal` / `internalContext: true` |
 
-> Together AI is the primary FinOps provider as of **2026-09-07**. The chain is
-> configurable since 0.3.0 (`DUAL_RAIL_FINOPS_CHAIN`); the default stays
-> `together,openrouter`. NVIDIA NIM was retired on 2026-09-07 — see
-> "Provider chain" below.
+## Provider chain · 0.6.0
 
-Brand: **PVL.AI**. GitHub: [`profitvisionlab/pvl-dual-rail`](https://github.com/profitvisionlab/pvl-dual-rail).
+The default chain contains only Together. OpenRouter was removed so that a backup
+cannot forward the request to an unapproved endpoint. Each provider must match
+the [model and endpoint catalog](./src/models.mjs). All FinOps tier orders come
+from the service environment. The catalog limits those choices on every attempt,
+including direct adapter calls. An empty permitted set stops the call.
 
-## Provider chain（2026-09-07 Ben 定案；0.3.0 起可設定）
-
-`finops` 依 `DUAL_RAIL_FINOPS_CHAIN` 由左到右嘗試，前一家斷線、限流、斷路器跳開或模型全數失敗時才換下一家。
-
-| 設定 | chain |
-|---|---|
-| 未設定（**預設**，與 0.2.0 相同） | `together,openrouter` |
-| 三家派工（2026-09-07 定案的目標形狀） | `together,deepinfra,lightning` |
-
-| 名稱 | 角色 | 端點（`*_BASE_URL` 可覆寫） |
-|---|---|---|
-| `together` | 主力 | `https://api.together.xyz/v1` |
-| `deepinfra` | 同款模型備援（有同一顆 DeepSeek-V4-Flash）；長前綴／翻譯／結構化抽取首選，回報 `cachedTokens` | `https://api.deepinfra.com/v1/openai` |
-| `lightning` | 聚合器：Anthropic／OpenAI／Google 一把金鑰；**最後備援**（降級到這裡＝換模型，品質基準會變）。OpenAI 推理模型帶工具時自動走 `/responses`（0.4.0） | `https://lightning.ai/api/v1`（2026-09-17 真金鑰實打驗證：`/models`、`/chat/completions`、`/responses` 皆通） |
-| `openai` | OpenAI 直連（0.4.0）。**一律走 `/responses`**；GPT-6 帶工具只能走這裡；有 prompt 快取 | `https://api.openai.com/v1` |
-| `openrouter` | 舊備援（集團目前沒有可用金鑰） | `https://openrouter.ai/api/v1`（固定） |
+- Set `sensitivity` to `public`, `published`, or `internal`. Only `internalContext: true` and `rail: 'enterprise'` permit omission. Unrecognized values are invalid.
+- Keep provider base URLs at their registered value. Redirects are disabled.
+- Read `result.model` for the identifier reported by the provider and `result.requestedModel` for the request. A missing or incompatible identifier aborts the chain.
+- Optional `excludeModels` narrows the allowed FinOps choices. A provider cannot enable models outside the catalog through configuration.
 
 - **沒設金鑰的供應商自動跳過**，記在結果的 `attempts`（`{ provider, skipped: 'not-configured', envVar }`）與 `skippedProviders`，**不算降級**。
 - 真的試了才失敗才算降級：結果帶 `fellBack: true`、`fallbackFrom`、`fallbackChain`、`fallbackReason`。
@@ -37,23 +26,6 @@ Brand: **PVL.AI**. GitHub: [`profitvisionlab/pvl-dual-rail`](https://github.com/
 - 各家模型清單一律由 env 提供、不內建預設（理由與挑選方法論見 `src/adapters/together.mjs` 檔頭）。
   某家有金鑰但該層沒設模型清單＝該家這次呼叫失敗（明確錯誤訊息），chain 會換下一家。
 - 401／403 直接丟 `DUAL_RAIL_KEY_REJECTED`，不再把同一把壞金鑰拿去試每一顆模型。
-
-**NVIDIA NIM 於 2026-09-07 從供應鏈移除**，adapter 已刪除（程式碼保留在 git 歷史）。
-
-這是**補完 2026-08-31 的決定**，不是新決定。當天 Ben 因「服務需要穩定」把 NIM 從
-正式環境（`pvl-api` revision 00040／00041）拔掉，理由記在 `pvl-os/.env.example`
-（commit 3e279e4），全部是實測：目錄變動以「天」為單位（2026-08-25 選定的 tier1／tier2
-隔天就 410 EOL）、「列在 `GET /v1/models`」不等於「叫得到」（兩次抽查都有 4–6 顆實打 404）、
-供應商對已 EOL 的模型仍回報 ACTIVE、主力 ultra-550b 間歇 503，且品質輸給 Together 的
-DeepSeek（相似度 0.49 vs 0.53，輸出還多一倍）。
-
-那次只動了環境變數與該檔——**本 repo 整個、`pvl-os` 的 README 與部署文件、
-`/llm/selfcheck` 都還宣稱 NIM 是主力**。本次把程式與文件一次補齊。
-
-`DUAL_RAIL_FORCE_TIER` 的理由（NIM 免費期內讓旗艦吃真實流量）也隨之消失——
-**預設就該是沒有設定**，在 Together 上釘 tier3 等於每個輕量任務都付旗艦價。
-
-TWB2B 的稽核功能直連 Anthropic＋Together、不走 OpenRouter，那是它的選擇，與本套件無關。
 
 ## Result shape（C1，2026-09-06）
 
@@ -72,7 +44,7 @@ TWB2B 的稽核功能直連 Anthropic＋Together、不走 OpenRouter，那是它
 
 ## Tool calling（0.3.0，透傳）
 
-`tools`（OpenAI function 格式）與 `toolChoice` 原樣送給四個 OpenAI 相容 adapter（Together／DeepInfra／Lightning／OpenRouter）。
+`tools`（OpenAI function 格式）與 `toolChoice` 原樣送給四個 OpenAI 相容 adapter（Together／DeepInfra／Lightning／OpenAI）。
 本套件**只透傳、不執行工具**——工具迴圈由呼叫端負責。
 
 ```js
@@ -104,7 +76,7 @@ if (r.toolCalls.length) {
 而本 adapter 把訊息攤平成文字——默默忽略會變成「模型沒呼叫工具」的假正常。
 **這個錯誤不會讓呼叫改走 FinOps**：`internalContext` 的閘門優先於功能需求。
 
-### 真金鑰實測：模型×通道的工具支援（2026-09-17）
+### 歷史工具測試（2026-09-17，現行允許清單以 src/models.mjs 為準）
 
 測法：一個 `get_store_hours` 工具，模型先要求呼叫（第一輪），回填結果後產出最終回答（第二輪）。
 
@@ -138,15 +110,23 @@ if (r.toolCalls.length) {
 
 ### 工具迴圈要關掉「回覆太短就升階」
 
-路由器把少於 `OPENROUTER_MIN_REPLY_CHARS`（預設 40 字元）的回覆當失敗並升一層。工具回填後的最終答案常常很短，
+路由器把少於 `DUAL_RAIL_MIN_REPLY_CHARS`（預設 40 字元）的回覆當失敗並升一層。工具回填後的最終答案常常很短，
 中文一句話就不到 40 字元，實測會從指定的 tier1 一路升到 tier3，多付兩次呼叫。
 工具迴圈的呼叫請帶 `escalate: false`，或把該 env 調低。這是 0.3.0 之前就有的行為，本版未改預設以免影響既有呼叫端。
 
-## GLM 防火牆、task-aware 清單、Vertex ADC（0.5.0，自 pvl-os 回補）
+## Vertex Gemini
 
-- `chatComplete({ excludeModels: GLM_MODEL_IDS })`：PVL 編輯／RAG 內容絕不落到 GLM，不論 tier／task 怎麼排、哪家供應商服務。
-- `task: 'code'` 在 tier 3 會把 Fable 5（`OPENROUTER_FABLE5_MODEL`）排到最前；新增 `translate`（tier 2）、`technical`（tier 3）。
-- enterprise 軌沒有 `VERTEX_ACCESS_TOKEN` 時改用 ADC（需另外安裝 `google-auth-library`），Cloud Run 走服務帳號。
+Set `VERTEX_PROJECT_ID` and `VERTEX_LOCATION` explicitly. Install the optional
+`google-auth-library` peer for Application Default Credentials. On Cloud Run the
+attached service identity needs Vertex AI access. `isEnterpriseConfigured()`
+checks configuration only. It does not contact Google or verify IAM.
+
+The three defaults are `gemini-3.5-flash-lite`, `gemini-3.5-flash`, and
+`gemini-3.8-flash`. Check the [Google model lifecycle](https://docs.cloud.google.com/gemini/platform/models/model-versions)
+and region availability for each tier before rollout. `global` uses the global
+endpoint without a regional processing guarantee. A configured regional endpoint
+never falls back to the global endpoint. Cloud Run services and jobs reject
+`ENTERPRISE_ADAPTER=mock`.
 
 ## Hard rule (verifiable)
 
@@ -156,7 +136,7 @@ if (r.toolCalls.length) {
 
 ```bash
 npm test
-# → 117/117 passed (offline: enterprise uses mock, FinOps adapters use mock fetch; no keys required)
+# → offline checks (offline: enterprise uses mock, FinOps adapters use mock fetch; no keys required)
 ```
 
 ## Install / use
@@ -195,13 +175,14 @@ src/
   index.mjs           # chatComplete
   policy.mjs          # resolveRail / finopsAllowed — the hard gate
   router.mjs          # Tri-Tier + circuit breaker
+  models.mjs          # approved endpoints and identifiers
   env.mjs             # env helpers
   adapters/
     openai-compat.mjs # shared OpenAI-compatible loop, tool/usage helpers
     together.mjs      # finops primary
     deepinfra.mjs     # finops same-model fallback / long-prefix work
     lightning.mjs     # finops frontier models / last-resort aggregator
-    openrouter.mjs    # finops legacy fallback
+    openai.mjs        # direct Responses API
     enterprise.mjs    # Vertex (+ mock); no tool calling
 scripts/
   smoke.mjs           # offline-verifiable claims (npm test)
@@ -214,7 +195,7 @@ Full list in [`.env.example`](./.env.example). FinOps essentials:
 
 | 變數 | 用途 | 預設 |
 |---|---|---|
-| `DUAL_RAIL_FINOPS_CHAIN` | 供應商順序（`together`／`deepinfra`／`lightning`／`openai`／`openrouter`） | `together,openrouter` |
+| `DUAL_RAIL_FINOPS_CHAIN` | 供應商順序（`together`／`deepinfra`／`lightning`／`openai`） | `together` |
 | `TOGETHER_API_KEY` | Together 金鑰 | — |
 | `TOGETHER_TIER{1,2,3}_MODELS` | 各層模型（逗號分隔 fallback 鏈） | 無，必填 |
 | `TOGETHER_BASE_URL` | 端點（base 或完整 `/chat/completions` 皆可） | `https://api.together.xyz/v1` |
@@ -229,7 +210,6 @@ Full list in [`.env.example`](./.env.example). FinOps essentials:
 | `OPENAI_TIER{1,2,3}_MODELS` | 各層模型，不帶 `openai/` 前綴（例如 `gpt-5.6-luna`） | 無，必填 |
 | `OPENAI_BASE_URL` | 端點 | `https://api.openai.com/v1` |
 | `{TOGETHER,DEEPINFRA,LIGHTNING,OPENAI}_MAX_ATTEMPTS`／`_BACKOFF_BASE_MS`／`_TIMEOUT_MS` | 每模型重試次數／退避基數／逾時 | `3`／`100`／`45000` |
-| `OPENROUTER_API_KEY`、`OPENROUTER_TIER{1,2,3}_MODELS` | OpenRouter | 見 `.env.example` |
 | `DUAL_RAIL_FORCE_TIER` | 把 finops 釘在某層——**預設就該是沒有設定** | — |
 
 Together／DeepInfra／Lightning／OpenAI 的設定在**呼叫當下**讀取（不是 import 時），改 env 不必重新載入模組。

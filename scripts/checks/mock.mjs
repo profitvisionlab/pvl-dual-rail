@@ -2,6 +2,8 @@
 // 不打網路、不需要真金鑰；就算本機 .env 有真金鑰，測試期間也會被清掉。
 
 const PROVIDER_ENV = [
+  'VERTEX_PROJECT_ID', 'VERTEX_LOCATION', 'VERTEX_ACCESS_TOKEN', 'GOOGLE_APPLICATION_CREDENTIALS',
+  'VERTEX_TIER1_MODELS', 'VERTEX_TIER2_MODELS', 'VERTEX_TIER3_MODELS',
   'DUAL_RAIL_FINOPS_CHAIN', 'DUAL_RAIL_FORCE_TIER',
   'TOGETHER_API_KEY', 'DEEPINFRA_API_KEY', 'LIGHTNING_API_KEY', 'OPENAI_API_KEY', 'OPENROUTER_API_KEY',
   'TOGETHER_BASE_URL', 'DEEPINFRA_BASE_URL', 'LIGHTNING_BASE_URL', 'OPENAI_BASE_URL', 'LIGHTNING_RESPONSES',
@@ -37,7 +39,8 @@ export async function withFetch(handler, fn) {
     const call = { url: String(url), headers: init.headers || {}, body: init.body ? JSON.parse(init.body) : null, n: calls.length + 1 }
     calls.push(call)
     const { status = 200, body = {} } = (await handler(call)) || {}
-    return new Response(typeof body === 'string' ? body : JSON.stringify(body), {
+    const reply = body?.choices && !Object.hasOwn(body, 'model') ? { ...body, model: call.body.model } : body
+    return new Response(typeof body === 'string' ? body : JSON.stringify(reply), {
       status, headers: { 'Content-Type': 'application/json' },
     })
   }

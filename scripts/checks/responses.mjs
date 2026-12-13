@@ -82,7 +82,7 @@ async function openaiChecks(ok) {
   {
     // 回填第二輪：直接 push result.message（chat 形狀）＋ tool 訊息
     const { calls, result } = await withEnv(env, () =>
-      withFetch(() => ({ body: response({ text: '暖麥烘焙信義店早上 7:30 開門。' }) }), async () => {
+      withFetch(() => ({ body: { ...response({ text: '暖麥烘焙信義店早上 7:30 開門。' }), model: 'gpt-6-astra' } }), async () => {
         const first = parseResponsesResult(response({ calls: [CALL] }))
         return callOpenAI({ models: ['gpt-6-astra'], messages: [...MSG, first.message, { role: 'tool', tool_call_id: 'call_abc', content: '{"open":"07:30"}' }], maxTokens: 800, tools: TOOLS })
       }))
@@ -93,7 +93,7 @@ async function openaiChecks(ok) {
   }
   {
     const { error } = await withEnv(env, () =>
-      withFetch(() => ({ body: response({ status: 'incomplete', reason: 'max_output_tokens', reasoning: true, reasoningTokens: 50 }) }), () =>
+      withFetch(() => ({ body: { ...response({ status: 'incomplete', reason: 'max_output_tokens', reasoning: true, reasoningTokens: 50 }), model: 'gpt-5.6-sol' } }), () =>
         callOpenAI({ models: ['gpt-5.6-sol'], messages: MSG, maxTokens: 50 })))
     ok('openai: 推理吃光 max_output_tokens → DUAL_RAIL_REASONING_EXHAUSTED', error?.code === 'DUAL_RAIL_REASONING_EXHAUSTED', error?.message)
   }
@@ -118,7 +118,7 @@ async function lightningRoutingChecks(ok) {
     withFetch(handler, async () => {
       await callLightning({ models: ['openai/gpt-5.6-luna'], messages: MSG, maxTokens: 64, tools: TOOLS })
       await callLightning({ models: ['openai/gpt-5.6-luna'], messages: MSG, maxTokens: 64 })
-      await callLightning({ models: ['google/gemini-2.5-flash'], messages: MSG, maxTokens: 64, tools: TOOLS })
+      await callLightning({ models: ['google/gemini-3.5-flash'], messages: MSG, maxTokens: 64, tools: TOOLS })
     }))
   ok('lightning: OpenAI 推理模型＋tools → /api/v1/responses', path(calls[0]?.url ?? 'http://x/') === '/api/v1/responses', calls[0]?.url)
   ok('lightning: 同模型不帶 tools → 維持 chat（max_completion_tokens）', path(calls[1]?.url ?? 'http://x/') === '/api/v1/chat/completions' && calls[1]?.body?.max_completion_tokens === 64)
@@ -133,7 +133,7 @@ async function lightningRoutingChecks(ok) {
     const { calls: c3, result, error } = await withEnv({ ...env, LIGHTNING_MAX_ATTEMPTS: '3' }, () =>
       withFetch((c) => (c.body.model === 'openai/gpt-6-astra'
         ? { status: 400, body: 'model does not support the Responses API: openai/gpt-6-astra' }
-        : { body: response({ calls: [CALL] }) }), () =>
+        : { body: { ...response({ calls: [CALL] }), model: 'gpt-5.6-sol' } }), () =>
         callLightning({ models: ['openai/gpt-6-astra', 'openai/gpt-5.6-sol'], messages: MSG, maxTokens: 64, tools: TOOLS })))
     const g6 = c3.filter((c) => c.body.model === 'openai/gpt-6-astra').length
     ok('lightning: gpt-6 不支援 Responses → 只打 1 次、換到 gpt-5.6-sol', g6 === 1 && result?.toolCalls?.[0]?.id === 'call_abc', `gpt6=${g6} err=${error?.message}`)
@@ -149,15 +149,15 @@ async function lightningRoutingChecks(ok) {
 async function chainChecks(ok) {
   ok('chain: openai 是合法名稱', resolveFinopsChain('deepinfra,openai').join(',') === 'deepinfra,openai')
   {
-    const out = await withEnv({ OPENAI_API_KEY: 'sk-test_123', TOGETHER_API_KEY: 'tg', TOGETHER_TIER1_MODELS: 'm' }, async () => {
+    const out = await withEnv({ OPENAI_API_KEY: 'sk-test_123', TOGETHER_API_KEY: 'tg', TOGETHER_TIER1_MODELS: 'openai/gpt-oss-20b' }, async () => {
       resetCircuitBreakers()
       const chain = resolveFinopsChain()
       const r = await withFetch((c) => ({ body: completion({ content: 'This reply is intentionally longer than forty characters to pass.' }) }), () =>
         chatComplete({ messages: MSG, sensitivity: 'public', tier: 1, escalate: false }))
       return { chain, hosts: r.calls.map((c) => new URL(c.url).hostname) }
     })
-    ok('chain: 設了 OPENAI_API_KEY 預設 chain 仍是 together,openrouter、不打 OpenAI',
-      out.chain.join(',') === 'together,openrouter' && !out.hosts.includes('api.openai.com'), JSON.stringify(out))
+    ok('chain: 設了 OPENAI_API_KEY 預設 chain 仍是 together、不打 OpenAI',
+      out.chain.join(',') === 'together' && out.hosts.join(',') === 'api.together.xyz', JSON.stringify(out))
   }
   {
     const { calls, result, error } = await withEnv({ DUAL_RAIL_FINOPS_CHAIN: 'openai', OPENAI_API_KEY: 'sk-test_123', OPENAI_TIER1_MODELS: 'gpt-5.6-luna' }, async () => {

@@ -1,7 +1,7 @@
 {
   "name": "pvl-dual-rail",
-  "version": "0.5.0",
-  "description": "Dual-rail LLM router: FinOps (configurable provider chain — Together primary, DeepInfra / Lightning AI / OpenRouter; tool-call passthrough) × Enterprise (Vertex Gemini). Same Tri-Tier brain; internal data never leaves on FinOps.",
+  "version": "0.6.0",
+  "description": "Dual-rail LLM router with approved provider endpoints, model verification, and isolated Vertex Gemini access for internal data.",
   "type": "module",
   "license": "MIT",
   "private": false,
@@ -23,7 +23,6 @@
     "together-ai",
     "deepinfra",
     "lightning-ai",
-    "openrouter",
     "vertex-ai",
     "finops",
     "enterprise",
