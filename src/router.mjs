@@ -81,7 +81,7 @@ export function resetCircuitBreakers() {
  */
 export function resolveTier({ tier, task, contextTokens } = {}) {
   if (tier === 1 || tier === 2 || tier === 3) return tier
-  if (task && TASK_TIER[task]) return TASK_TIER[task]
+  if (Object.hasOwn(TASK_TIER, task)) return TASK_TIER[task]
   if (typeof contextTokens === 'number') {
     if (contextTokens > HEAVY_CONTEXT_TOKENS) return 3
     if (contextTokens > MID_CONTEXT_TOKENS) return 2
@@ -178,6 +178,10 @@ export async function runTier({
       breakerRecordFailure(key)
       attempts.push({ tier, error: e.message, status: e.status })
       if (tier >= maxTier) {
+        if (!escalate) {
+          e.attempts ??= attempts
+          throw e
+        }
         const err = new Error(
           `All ${providerLabel} tiers failed (start=${startTier}): ${e.message}`,
         )

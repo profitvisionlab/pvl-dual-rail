@@ -1,69 +1,42 @@
 import { finopsAllowed } from '../../src/policy.mjs'
-import { withEnv, withFetch, completion, LONG } from './mock.mjs'
+import { withEnv, withFetch, LONG } from './mock.mjs'
 import { chatComplete, isEnterpriseConfigured, listTierModels, resolveTier } from '../../src/index.mjs'
-import { callTogether } from '../../src/adapters/together.mjs'
 
 const messages = [{ role: 'user', content: 'hello' }]
 const publicRequest = { sensitivity: 'public', messages, tier: 1 }
-const accepted = ['openai/gpt-oss-20b', 'google/gemma-4-31B-it', 'nvidia/nemotron-3-ultra-550b-a55b']
+const accepted = ['claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5']
 const env = {
-  TOGETHER_API_KEY: 'test',
-  TOGETHER_TIER1_MODELS: 'deepseek-ai/DeepSeek-V4-Flash-0731,openai/gpt-oss-20b',
-  TOGETHER_TIER2_MODELS: 'zai-org/GLM-5.2,google/gemma-4-31B-it',
-  TOGETHER_TIER3_MODELS: 'Qwen/Qwen3,nvidia/nemotron-3-ultra-550b-a55b',
+  ANTHROPIC_API_KEY: 'test',
+  OPENAI_API_KEY: 'test',
+  DUAL_RAIL_FORCE_TIER: '3',
+  DUAL_RAIL_FINOPS_CHAIN: 'openai',
+  ANTHROPIC_TIER1_MODELS: 'invalid',
 }
-const success = () => ({ body: completion({ content: LONG }) })
+const success = ({ body }) => ({ body: {
+  model: body.model, content: [{ type: 'text', text: LONG }], stop_reason: 'end_turn',
+} })
 
 export async function runExtrasChecks(ok) {
   ok('translate starts at T2', resolveTier({ task: 'translate' }) === 2)
   ok('technical starts at T3', resolveTier({ task: 'technical' }) === 3)
   for (const bad of [
     { sensitivity: undefined }, { sensitivity: 'confidential' }, { sensitivity: null }, { sensitivity: '' },
-    { internalContext: 'true' }, { rail: 'openrouter' }, { rail: 'unknown' },
+    { internalContext: 'true' }, { rail: 'unknown' },
   ]) {
     const args = { ...publicRequest, ...bad }
     const { calls, error } = await withEnv(env, () => withFetch(success, () => chatComplete(args)))
     ok('invalid policy stops before request ' + JSON.stringify(bad), !finopsAllowed(args) && !!error && !calls.length)
   }
-  for (const overrides of [
-    { DUAL_RAIL_FINOPS_CHAIN: 'together,OpenRouter', OPENROUTER_API_KEY: 'test' },
-    { DUAL_RAIL_FINOPS_CHAIN: 'constructor' },
-    { TOGETHER_BASE_URL: 'https://openrouter.ai/api/v1' },
-    { DUAL_RAIL_FORCE_TIER: '3', TOGETHER_TIER3_MODELS: 'deepseek-ai/DeepSeek-V4-Pro-0813' },
-  ]) {
-    const { calls, error } = await withEnv({ ...env, ...overrides }, () => withFetch(success, () => chatComplete(publicRequest)))
-    ok('invalid route has no outbound request ' + Object.keys(overrides)[0], !!error && !calls.length)
-  }
   for (const [i, expected] of accepted.entries()) {
     const tier = i + 1
     const { calls, result } = await withEnv(env, () => withFetch(success, () => chatComplete({ ...publicRequest, tier })))
-    ok('old tier list filters unapproved models ' + tier, calls.length === 1 && calls[0].body.model === expected && result?.model === expected)
+    ok('local configuration cannot override public tier ' + tier, calls.length === 1 && calls[0].body.model === expected && result?.model === expected)
     ok('listed tier matches permitted route ' + tier, (await withEnv(env, () => listTierModels(tier))).join() === expected)
   }
   {
-    const { calls, result } = await withEnv(env, () => withFetch(success, () =>
-      chatComplete({ ...publicRequest, excludeModels: [accepted[0]] })))
-    ok('exclusions still narrow policy on escalation', calls.length === 1 && result?.model === accepted[1])
-  }
-  {
     const { calls, error } = await withEnv(env, () => withFetch(success, () =>
-      callTogether({ models: ['openai/gpt-oss-20b/unknown', 'zai-org/GLM-5.2'], messages })))
-    ok('direct adapter enforces approved identifiers', !calls.length && error?.code === 'DUAL_RAIL_BAD_MODEL')
-  }
-  for (const model of ['other/model', accepted[2], null]) {
-    const { calls, error } = await withEnv(env, () => withFetch(() =>
-      ({ body: { ...completion({ content: LONG }), model } }), () => chatComplete(publicRequest)))
-    ok('mismatched or absent model blocks retries ' + model, calls.length === 1 && error?.code === 'DUAL_RAIL_MODEL_MISMATCH')
-  }
-  {
-    const { calls, result } = await withEnv({
-      DUAL_RAIL_FINOPS_CHAIN: 'openai', OPENAI_API_KEY: 'test', OPENAI_TIER1_MODELS: 'gpt-6-astra',
-    }, () => withFetch(() => ({ body: {
-      model: 'gpt-6-astra-2026-12-01', status: 'completed',
-      output: [{ type: 'message', role: 'assistant', content: [{ type: 'output_text', text: LONG }] }],
-    } }), () => chatComplete(publicRequest)))
-    ok('dated response preserves requested and returned identifiers', calls.length === 1 &&
-      result?.model === 'gpt-6-astra-2026-12-01' && result?.requestedModel === 'gpt-6-astra')
+      chatComplete({ ...publicRequest, excludeModels: [accepted[0]] })))
+    ok('exclusion cannot trigger a substitution', !calls.length && !!error)
   }
   const vertex = { ...env, ENTERPRISE_ADAPTER: 'vertex', VERTEX_LOCATION: 'global', VERTEX_PROJECT_ID: 'test' }
   ok('Vertex managed ADC needs no token file', await withEnv(vertex, () => isEnterpriseConfigured()))

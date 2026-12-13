@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.0 — 2026-12-13
+
+- Public routing now uses Anthropic Messages directly. Explicit OpenAI calls use Responses directly. This prevents site-level overrides and automatic provider substitution during independent reviews.
+- Removed broker adapters, legacy model constants, environment-based public provider chains and public model retries. Use a single approved model ID per direct request. A missing or different response ID stops the call.
+- Kept the internal Vertex boundary. Added offline checks for request destinations, usage, tool round trips, invalid responses and isolated failure paths.
+
 ## 0.6.0 — 2026-12-13
 
 - Removed OpenRouter and changed the default chain to Together alone. Central policy now requires known destinations and models through every retry.

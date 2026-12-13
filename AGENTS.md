@@ -31,18 +31,13 @@
 - The smoke suite runs fully offline (`ENTERPRISE_ADAPTER=mock`, no keys needed);
   new policy behavior ships with a smoke check in the same commit.
 - Node ≥ 20, ESM only (`.mjs`). No build step.
-- FinOps providers are OpenAI-compatible adapters built on
-  `src/adapters/openai-compat.mjs`; add a provider by declaring it there and
-  registering it in `FINOPS_PROVIDERS` (`src/index.mjs`). Never ship built-in
-  model lists — `*_TIER{1,2,3}_MODELS` come from env.
-- The default chain (`together`) is an operations decision; changing
-  the default needs a written reason, not just a new adapter.
-- Adapter / chain / tool-call checks use mock `fetch` (`scripts/checks/`).
+- Public calls use the Anthropic Messages API. Only explicit direct calls use
+  OpenAI Responses. Keep public model IDs, tiers and hosts in `src/models.mjs`.
+  No service-specific overrides, automatic fallback or cross-provider retries.
+  Document any policy change and its reason in the changelog.
+- Adapter and tool-call checks use mock `fetch` in `scripts/checks/`.
   Tests must never hit a live API or need a real key.
-- Tool calling is passthrough only. The enterprise rail throws
-  `DUAL_RAIL_TOOLS_UNSUPPORTED`; it must never fall back to FinOps.
-- OpenAI reasoning models need `/responses` to use tools. The format conversion
-  lives only in `src/adapters/responses.mjs`; callers keep chat-shaped inputs and
-  outputs. Opt in per adapter with `useResponses(model, { tools })` — `openai`
-  always, `lightning` only for `openai/gpt-5*|gpt-6*|o*` with tools. Keep
-  `store: false`.
+- Tool execution belongs to callers. The enterprise rail throws
+  `DUAL_RAIL_TOOLS_UNSUPPORTED` and must never fall back to FinOps.
+- Keep chat-shaped inputs and outputs for tool calls. Convert Responses API
+  fields in `src/adapters/responses.mjs` and retain `store: false`.

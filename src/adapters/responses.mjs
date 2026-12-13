@@ -1,19 +1,4 @@
-// OpenAI Responses API 的格式轉換（0.4.0，2026-09-17）。
-//
-// 為什麼需要：OpenAI 推理世代（gpt-5.5、gpt-5.6 luna／terra／sol、gpt-6-astra）
-// 在 /chat/completions **不接受「推理＋function tools」**，OpenAI 直連與 Lightning 都回
-// 「Function tools with reasoning_effort are not supported … use /v1/responses」。
-// 要讓它們帶工具，只能走 /v1/responses。
-//
-// 設計原則：**呼叫端完全不用改。** chatComplete 的輸入仍是 chat 形狀的 messages／tools，
-// 輸出仍是 { text, toolCalls, message, usage, finishReason… }。轉換只發生在 adapter 內。
-//
-// 回填工具結果時**不需要**帶回推理項目（reasoning item）：2026-09-17 以真金鑰實測
-// gpt-5.6-luna（OpenAI 直連與 Lightning）與 gpt-6-astra（OpenAI 直連），只送
-// function_call（不帶 id）＋ function_call_output、store:false，三組都完成來回。
-// 所以 message 維持標準 chat 形狀，換供應商時也能原樣回填。
-//
-// store 一律 false：資料不留在 OpenAI 端，也就不依賴 previous_response_id。
+// OpenAI Responses API conversion. Tools use chat-shaped inputs and outputs.
 
 /** chat 形狀的 content（字串或 parts 陣列）→ Responses 的 input content。 */
 function toInputContent(content) {
@@ -91,7 +76,7 @@ export function toResponsesToolChoice(toolChoice) {
   return toolChoice
 }
 
-/** 組 /responses 的 request body。system 可以是字串（flattenSystem 之後）。 */
+/** 組 /responses 的 request body。system 可以是字串。 */
 export function buildResponsesBody({ model, system, messages, maxTokens, json, tools, toolChoice }) {
   const { systemParts, input } = toResponsesInput(messages)
   const instructions = [system, ...systemParts].filter((s) => typeof s === 'string' && s.length).join('\n\n')
@@ -155,8 +140,8 @@ export function parseResponsesResult(j) {
       }
     : null
   let finishReason = 'stop'
-  if (toolCalls.length) finishReason = 'tool_calls'
-  else if (j?.status === 'incomplete') finishReason = j?.incomplete_details?.reason === 'max_output_tokens' ? 'length' : (j?.incomplete_details?.reason ?? 'incomplete')
+  if (j?.status === 'incomplete') finishReason = j?.incomplete_details?.reason === 'max_output_tokens' ? 'length' : (j?.incomplete_details?.reason ?? 'incomplete')
+  else if (toolCalls.length) finishReason = 'tool_calls'
   return {
     text,
     toolCalls,
