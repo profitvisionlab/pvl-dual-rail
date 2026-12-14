@@ -6,6 +6,7 @@ const messages = [{ role: 'user', content: 'ping' }]
 export async function runAdapterChecks(ok) {
   for (const [name, call, model, other] of [
     ['ANTHROPIC', callAnthropic, 'claude-sonnet-5-5', 'claude-opus-5'],
+    ['ANTHROPIC', callAnthropic, 'claude-opus-5-5', 'claude-opus-5'],
     ['OPENAI', callOpenAI, 'gpt-6.3-astra', 'gpt-6.2-sol'],
   ]) {
     const key = name + '_API_KEY'
