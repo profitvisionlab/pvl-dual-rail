@@ -13,14 +13,15 @@ export async function directRequest(provider, options, buildBody) {
   const [model] = approvedModels(provider, models)
   const prefix = provider.toUpperCase()
   const keyName = prefix + '_API_KEY'
-  const key = assertAsciiKey(keyName, process.env[keyName])
+  const { apiKey = process.env[keyName], ...request } = options
+  const key = assertAsciiKey(keyName, apiKey)
   const base = providerBase(provider, process.env[prefix + '_BASE_URL'])
   const anthropic = provider === 'anthropic'
   const api = anthropic ? 'messages' : 'responses'
   const auth = anthropic
     ? { 'x-api-key': key, 'anthropic-version': '2023-06-01' }
     : { Authorization: `Bearer ${key}` }
-  const body = JSON.stringify(buildBody({ ...options, model }))
+  const body = JSON.stringify(buildBody({ ...request, model }))
   const signal = AbortSignal.timeout(envInt(prefix + '_TIMEOUT_MS', 45_000))
   try {
     const res = await fetch(`${base}/${api}`, {
