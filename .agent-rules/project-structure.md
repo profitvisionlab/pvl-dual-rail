@@ -15,12 +15,12 @@
 ```text
 ./
 ├── AGENTS.md            # 主規範（同步工具管理區＋手寫區 Ground rules）
-├── README.md            # 雙軌說明、provider chain、result shape、使用方式
+├── README.md            # 雙軌說明、直連政策、result shape、使用方式
 ├── CHANGELOG.md         # 版本變更紀錄
 ├── LICENSE              # MIT
 ├── package.json         # exports、scripts、engines
 ├── .env.example         # 環境變數範本
-├── src/                 # index、policy、router、env 與 adapters/
+├── src/                 # index、policy、router、models、direct、env 與 adapters/
 ├── scripts/             # smoke.mjs 與 checks/（mock fetch 檢查）
 ├── .agent-rules/        # 細部規範（本檔所在）
 ├── .claude/ .agents/    # graft hooks／skill、project-scaffold skill

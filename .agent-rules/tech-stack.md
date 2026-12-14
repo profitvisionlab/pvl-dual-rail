@@ -25,15 +25,15 @@
 - **語言**：Node.js `.mjs`，ESM only，沒有 build step（主規範手寫區）。
 - **依賴**：零執行期依賴（主規範手寫區），package.json 沒有 dependencies，也沒有 lockfile。
 - **入口**：`src/index.mjs`；另外匯出 `./policy`（`src/policy.mjs`）、`./router`（`src/router.mjs`）。
-- **FinOps 軌 adapter**：`src/adapters/` 下的 together、deepinfra、lightning、openai、openrouter，以 `openai-compat.mjs` 為基礎；`responses.mjs` 處理 OpenAI `/responses` 格式轉換。
+- **公開資料**：`src/adapters/anthropic.mjs` 直連 Messages。獨立呼叫 `openai.mjs` 走 Responses，格式轉換放在 `responses.mjs`。
 - **Enterprise 軌**：Vertex AI Gemini（`src/adapters/enterprise.mjs`）；`ENTERPRISE_ADAPTER=mock` 供離線驗證。
 - **輔助**：`.claude/` 有 graft hooks 與 skill，`.mcp.json` 設定 graft MCP。
 
 ## 限制
 
 - 新增執行期依賴需要充分理由（主規範手寫區）。
-- 不內建模型清單，`*_TIER{1,2,3}_MODELS` 一律由環境變數提供（主規範手寫區）。
-- 預設 chain（`together,openrouter`）是營運決策，改預設要寫明理由（主規範手寫區）。
+- 公開模型、層級及端點統一由 `src/models.mjs` 管理，站點無法覆寫或另設備援。
+- 公開路由政策變更應在 CHANGELOG 寫明理由（主規範手寫區）。
 
 ## 待 Ben 確認
 

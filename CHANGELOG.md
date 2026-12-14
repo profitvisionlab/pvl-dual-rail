@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.7.0 — 2026-12-13
+
+- Public routing now uses Anthropic Messages directly. Explicit OpenAI calls use Responses directly. This prevents site-level overrides and automatic provider substitution during independent reviews.
+- Removed broker adapters, legacy model constants, environment-based public provider chains and public model retries. Use a single approved model ID per direct request. A missing or different response ID stops the call.
+- Kept the internal Vertex boundary. Added offline checks for request destinations, usage, tool round trips, invalid responses and isolated failure paths.
+
+## 0.6.0 — 2026-12-13
+
+- Removed OpenRouter and changed the default chain to Together alone. Central policy now requires known destinations and models through every retry.
+- Added an exact per-provider model catalog. Each call checks its destination, disallows redirects and verifies the returned model. The result exposes both `requestedModel` and `model`.
+- Require explicit public classification for FinOps. Unknown classifications and rails fail before any request.
+- Vertex uses an explicit location, managed ADC or a supplied access token, and supported Gemini 3.5 / 3.8 tiers. Cloud Run cannot enable mock mode.
+- Replaced the old router tuning prefix with `DUAL_RAIL_`. Run `npm test` offline to check policy, failure paths and provider requests.
+
 ## 0.5.0 — 2026-12-11
 
 **Upstream the pvl-os extras so pvl-os can use this repo instead of its own copy.**

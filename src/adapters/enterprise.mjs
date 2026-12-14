@@ -3,39 +3,19 @@
 // Production: VERTEX_PROJECT_ID + Application Default Credentials / VERTEX_ACCESS_TOKEN
 // Verification: ENTERPRISE_ADAPTER=mock (no network; proves policy + tier path)
 
+import { approvedModels, verifiedModel } from '../models.mjs'
 import { envList, envInt, finishFlags } from '../env.mjs'
 
 const REQUEST_TIMEOUT_MS = envInt('VERTEX_TIMEOUT_MS', 45_000)
-const LOCATION = process.env.VERTEX_LOCATION || 'us-central1'
 
 export const ENTERPRISE_TIERS = {
-  1: {
-    name: 'light',
-    models: envList(
-      'VERTEX_TIER1_MODELS',
-      'gemini-2.0-flash-001,gemini-2.0-flash-lite-001',
-    ),
-  },
-  2: {
-    name: 'standard',
-    models: envList(
-      'VERTEX_TIER2_MODELS',
-      'gemini-2.5-flash,gemini-2.0-flash-001',
-    ),
-  },
-  3: {
-    name: 'flagship',
-    models: envList(
-      'VERTEX_TIER3_MODELS',
-      process.env.VERTEX_PAID_MODEL
-        ? `${process.env.VERTEX_PAID_MODEL},gemini-2.5-pro`
-        : 'gemini-2.5-pro,gemini-2.5-flash',
-    ),
-  },
+  1: { name: 'light', get models() { return envList('VERTEX_TIER1_MODELS', 'gemini-3.5-flash-lite') } },
+  2: { name: 'standard', get models() { return envList('VERTEX_TIER2_MODELS', 'gemini-3.5-flash') } },
+  3: { name: 'flagship', get models() { return envList('VERTEX_TIER3_MODELS', 'gemini-3.8-flash') } },
 }
 
 export function listEnterpriseModels(tier) {
-  return ENTERPRISE_TIERS[tier]?.models?.slice() || []
+  return approvedModels('vertex', ENTERPRISE_TIERS[tier]?.models)
 }
 
 export function enterpriseTierName(tier) {
@@ -43,17 +23,14 @@ export function enterpriseTierName(tier) {
 }
 
 export function isEnterpriseMock() {
-  return (process.env.ENTERPRISE_ADAPTER || '').toLowerCase() === 'mock'
+  return !process.env.K_SERVICE && !process.env.CLOUD_RUN_JOB && process.env.ENTERPRISE_ADAPTER?.toLowerCase() === 'mock'
 }
 
 export function isEnterpriseConfigured() {
-  // Must mirror resolveAccessToken(). 0.5.0 (from pvl-os) adds ADC through the optional
-  // google-auth-library peer, so GOOGLE_APPLICATION_CREDENTIALS counts again.
   if (isEnterpriseMock()) return true
-  return Boolean(
-    process.env.VERTEX_PROJECT_ID &&
-      (process.env.VERTEX_ACCESS_TOKEN || process.env.GOOGLE_APPLICATION_CREDENTIALS),
-  )
+  return (!process.env.ENTERPRISE_ADAPTER || process.env.ENTERPRISE_ADAPTER === 'vertex') &&
+    /^[a-z0-9][a-z0-9-]*$/.test(process.env.VERTEX_PROJECT_ID || '') &&
+    /^[a-z][a-z0-9-]*$/.test(process.env.VERTEX_LOCATION || '')
 }
 
 /**
@@ -140,12 +117,14 @@ export async function callEnterprise({
   toolChoice,
 }) {
   assertNoToolsForEnterprise({ tools, toolChoice, messages })
+  const approved = approvedModels('vertex', models)
   if (isEnterpriseMock()) {
-    const model = models[0] || 'mock-gemini'
+    const model = approved[0]
     const preview = String(messages?.[0]?.content || '').slice(0, 80)
     return {
       text: `[enterprise-mock · ${model}] OK — boundary path engaged. Preview: ${preview || '(empty)'}`.padEnd(48, '.'),
       model,
+      requestedModel: model,
       usage: null,
       ...finishFlags('STOP', { hasContent: true }),  // mock：永遠完整
       providerSlug: 'mock-vertex',
@@ -153,14 +132,16 @@ export async function callEnterprise({
   }
 
   const project = process.env.VERTEX_PROJECT_ID
-  if (!project) throw new Error('Enterprise rail: VERTEX_PROJECT_ID missing')
+  if (!isEnterpriseConfigured()) throw new Error('Vertex project, location or adapter invalid')
+  const location = process.env.VERTEX_LOCATION
+  const host = location === 'global' ? 'aiplatform.googleapis.com' : `${location}-aiplatform.googleapis.com`
 
   const token = await resolveAccessToken()
   const { systemInstruction, contents } = toGeminiContents(system, messages)
 
   let lastErr
-  for (const model of models) {
-    const url = `https://${LOCATION}-aiplatform.googleapis.com/v1/projects/${project}/locations/${LOCATION}/publishers/google/models/${model}:generateContent`
+  for (const model of approved) {
+    const url = `https://${host}/v1/projects/${project}/locations/${location}/publishers/google/models/${model}:generateContent`
     const body = {
       contents,
       generationConfig: {
@@ -173,6 +154,7 @@ export async function callEnterprise({
     try {
       const resp = await fetch(url, {
         method: 'POST',
+        redirect: 'error',
         headers: {
           Authorization: `Bearer ${token}`,
           'Content-Type': 'application/json',
@@ -188,19 +170,24 @@ export async function callEnterprise({
         continue
       }
       const data = await resp.json()
+      const reportedModel = verifiedModel('vertex', model, data.modelVersion)
       const text = (data.candidates?.[0]?.content?.parts || [])
+        .filter(p => !p.thought)
         .map((p) => p.text || '')
         .join('')
         .trim()
+      if (!text) throw new Error('Vertex response contains no answer')
       return {
         text,
-        model,
+        model: reportedModel,
+        requestedModel: model,
         usage: data.usageMetadata || null,
         cachedTokens: Number.isFinite(data.usageMetadata?.cachedContentTokenCount) ? data.usageMetadata.cachedContentTokenCount : null,
         ...finishFlags(data.candidates?.[0]?.finishReason, { hasContent: true, hasReasoning: false }),
         providerSlug: 'vertex-ai',
       }
     } catch (e) {
+      if (e?.fatal) throw e
       lastErr = e
     }
   }
