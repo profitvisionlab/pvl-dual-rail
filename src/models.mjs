@@ -2,6 +2,7 @@ const catalog = new Map([
   ['anthropic', {
     base: 'https://api.anthropic.com/v1',
     tiers: ['claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5'],
+    additional: ['claude-opus-5-5'],
   }],
   ['openai', {
     base: 'https://api.openai.com/v1',

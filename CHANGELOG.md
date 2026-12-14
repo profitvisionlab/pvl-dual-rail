@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Allow explicit Claude Opus 5.5 calls so callers can upgrade selected tasks while retaining existing tier defaults.
+
 ## 0.7.0 — 2026-12-13
 
 - Public routing now uses Anthropic Messages directly. Explicit OpenAI calls use Responses directly. This prevents site-level overrides and automatic provider substitution during independent reviews.
