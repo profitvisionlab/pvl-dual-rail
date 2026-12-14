@@ -27,6 +27,14 @@ export async function runAdapterChecks(ok) {
       const { calls, error } = await run(args, undefined, config)
       ok(name + ' blocks before fetch ' + expected, !calls.length && error?.code === expected)
     }
+    const scoped = await run({ apiKey: 'scoped-test' }, () => ({ status: 401 }))
+    const headers = new Headers(scoped.calls[0].headers)
+    ok(name + ' uses a request-specific credential only in headers',
+      (headers.get('x-api-key') || headers.get('authorization')) ===
+        (name === 'ANTHROPIC' ? 'scoped-test' : 'Bearer scoped-test') &&
+      !JSON.stringify(scoped.calls[0].body).includes('scoped-test'))
+    const blank = await run({ apiKey: '' })
+    ok(name + ' refuses an empty explicit credential', !blank.calls.length && blank.error?.message.includes(key))
     const missing = await run({}, undefined, { [key]: undefined })
     ok(name + ' missing key', !missing.calls.length && missing.error?.message.includes(key))
     for (const status of [401, 403, 429, 503]) {
