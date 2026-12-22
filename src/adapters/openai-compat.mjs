@@ -159,7 +159,7 @@ export function createOpenAICompatAdapter({ id, label, envPrefix, defaultBaseUrl
    * 逐一嘗試 models：某個模型 404／限流用盡就換下一個，全部失敗才丟出。
    * 401／403 是金鑰層級問題，換模型也不會好 —— 直接丟出，不燒剩下的模型。
    */
-  async function call({ models, system, messages, maxTokens, json, tools, toolChoice }) {
+  async function call({ models, system, messages, maxTokens, json, tools, toolChoice, request = fetch }) {
     const key = assertAsciiKey(keyEnv, process.env[keyEnv])
     const { url, respUrl, maxAttempts, backoffBaseMs, timeoutMs } = config()
     const sys = flattenSystem(system)
@@ -183,7 +183,7 @@ export function createOpenAICompatAdapter({ id, label, envPrefix, defaultBaseUrl
         const ctl = new AbortController()
         const timer = setTimeout(() => ctl.abort(), timeoutMs)
         try {
-          const res = await fetch(viaResponses ? respUrl : url, {
+          const res = await request(viaResponses ? respUrl : url, {
             method: 'POST',
             headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
             body,
@@ -267,7 +267,7 @@ export function createOpenAICompatAdapter({ id, label, envPrefix, defaultBaseUrl
           lastErr = new Error(`${label} returned empty content on ${model}`)
           break
         } catch (err) {
-          if (err?.fatal) throw err
+          if (err?.fatal || err?.code === 'LEDGER_UNAVAILABLE') throw err
           lastErr = err
           if (err?.name === 'AbortError') break // 逾時就換模型，不要繼續等
           if (attempt < maxAttempts) await sleep(backoffBaseMs * 2 ** (attempt - 1))
