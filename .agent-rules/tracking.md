@@ -16,7 +16,7 @@
 - **版本紀錄**：[CHANGELOG.md](../CHANGELOG.md)，以 `## X.Y.Z — 日期` 為標題，寫明變更內容與驗證方式。
 - **發佈**：主規範：「releases are cut by tagging (`vX.Y.Z`)」；`git push` 不部署任何東西。
 - **Issue**：package.json `bugs` 指向 GitHub issues。
-- `docs/tracking/devlog/`、`docs/tracking/handoff/` 由骨架建立，目前為空。
+- 本 repo 是公開 repo，不設 `docs/tracking/`；交接與紀錄只用 PR、issue 與 CHANGELOG（Ben 2026-12-30 決定）。
 
 ## 原則
 
@@ -25,5 +25,4 @@
 
 ## 待 Ben 確認
 
-- `docs/tracking/` 是否保留，或交接與紀錄只用 PR、issue 與 CHANGELOG。
 - 打 tag 的時機與由誰執行。

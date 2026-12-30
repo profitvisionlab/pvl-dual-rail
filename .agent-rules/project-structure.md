@@ -35,12 +35,12 @@
 | `docs/requirements/` | 需求文件 |
 | `docs/research/` | 研究資料 |
 | `docs/architecture/` | 架構文件 |
-| `docs/tracking/devlog/` | 開發過程與驗證紀錄 |
-| `docs/tracking/handoff/` | 目前狀態與接續事項 |
 | `docs/guides/` | 操作與使用指南 |
+
+本 repo 是公開 repo，不放 `docs/tracking/`（開發紀錄、交接等內部紀錄）；這類內容用 PR、issue 與 CHANGELOG，或放在內部 repo（Ben 2026-12-30 決定）。
 
 本次沒有移動任何檔案：根目錄只有 README、CHANGELOG、LICENSE 與主規範，皆不移動。
 
 ## 待 Ben 確認
 
-- 本 repo 為公開 repo，`docs/` 底下哪些類別適合放在公開 repo（例如 handoff、devlog）。
+- 其餘 `docs/` 分類（requirements、research、architecture、guides）目前為空，放入內容前是否逐類確認適合公開。
