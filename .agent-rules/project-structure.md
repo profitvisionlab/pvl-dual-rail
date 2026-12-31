@@ -41,6 +41,10 @@
 
 本次沒有移動任何檔案：根目錄只有 README、CHANGELOG、LICENSE 與主規範，皆不移動。
 
+## 用到再定
+
+- 其餘 `docs/` 分類（requirements、research、architecture、guides）目前為空，維持現狀；是否逐類確認適合公開，等真的要放內容時再決定（Ben 2026-12-31 決定）。
+
 ## 待 Ben 確認
 
-- 其餘 `docs/` 分類（requirements、research、architecture、guides）目前為空，放入內容前是否逐類確認適合公開。
+目前沒有。
