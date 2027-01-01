@@ -31,10 +31,11 @@
 
 ## 限制
 
+- 不發佈到 npm registry，使用端直接取原始碼；`package.json` 設 `private: true` 防止誤發，以後要公開發佈再由維護者決定（維護者 2027-01-01 決定）。
 - 新增執行期依賴需要充分理由（主規範手寫區）。
 - 公開模型、層級及端點統一由 `src/models.mjs` 管理，站點無法覆寫或另設備援。
 - 公開路由政策變更應在 CHANGELOG 寫明理由（主規範手寫區）。
 
 ## 待 Ben 確認
 
-- 套件是否發佈到 npm registry（package.json `private: false`，README 與 CHANGELOG 未寫發佈流程）。
+目前沒有。
