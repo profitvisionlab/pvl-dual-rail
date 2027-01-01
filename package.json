@@ -4,7 +4,7 @@
   "description": "Dual-rail LLM router with approved provider endpoints, model verification, and isolated Vertex Gemini access for internal data.",
   "type": "module",
   "license": "MIT",
-  "private": false,
+  "private": true,
   "exports": {
     ".": "./src/index.mjs",
     "./policy": "./src/policy.mjs",
